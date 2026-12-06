@@ -1,10 +1,10 @@
 model {
 
   #setting priors at group level
-  mu_a[g] ~ dnorm(0,1)T(0,1)
-  mu_beta[g] ~ dnorm(0,1)T(0,)   # wider than dnorm(0,1), since beta ranges up to ~10
-  lambda_a[g] ~ dgamma(0.01,0.01)
-  lambda_beta[g] ~ dgamma(0.01,0.01)
+  mu_a ~ dnorm(0,1)T(0,1)
+  mu_beta ~ dnorm(0,1)T(0,)   # wider than dnorm(0,1), since beta ranges up to ~10
+  lambda_a ~ dgamma(0.01,0.01)
+  lambda_beta ~ dgamma(0.01,0.01)
 
   #subject loop
   for (s in 1:nsubs) {
