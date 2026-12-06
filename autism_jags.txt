@@ -1,0 +1,63 @@
+model {
+
+  a ~ dunif(0,1)
+  beta ~ dunif(0,10)
+
+  #set priors for initial values of Q
+  for (k in 1:noptions) {
+    Q[1,k] ~ dnorm(0.5,0.01)
+  }
+
+  # Choice probabilities on trial 1
+  for (k in 1:noptions) {
+    exp_p[1,k] <- ifelse(
+      k == shown_options[1,1] || k == shown_options[1,2],
+      exp(beta * Q[1,k]),
+      0
+    )
+  }
+
+  for (k in 1:noptions) {
+    p[1,k] <- exp_p[1,k] / sum(exp_p[1,])
+  }
+
+  x[1] ~ dcat(p[1,])
+
+  for (t in 2:ntrials) {
+
+    for (k in 1:noptions) {
+
+      # RW update
+      Qupdate[t,k] <- Q[t-1,k] +
+                      a * (r[t-1] - Q[t-1,k])
+
+      # Reset all Q values at specified trials
+      Q[t,k] <- ifelse(
+        t == 51 || t == 101 || t == 151 || t == 201,
+        0.5,
+        ifelse(
+          k == x[t-1],
+          Qupdate[t,k],
+          Q[t-1,k]
+        )
+      )
+
+      # Softmax for shown options only
+      exp_p[t,k] <- ifelse(
+        k == shown_options[t,1] || k == shown_options[t,2],
+        exp(beta * Q[t,k]),
+        0
+      )
+    }
+
+    # Normalize probabilities
+    for (k in 1:noptions) {
+      p[t,k] <- exp_p[t,k] / sum(exp_p[t,])
+    }
+
+    # Choice
+    x[t] ~ dcat(p[t,])
+
+  }
+
+}
