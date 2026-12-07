@@ -2,19 +2,19 @@ model {
 
   #setting priors at group level
   mu_a ~ dnorm(0,1)T(0,1)
-  mu_beta ~ dnorm(0,1)T(0,)   # wider than dnorm(0,1), since beta ranges up to ~10
+  mu_beta ~ dnorm(0,0.01)T(0,)#this is precision, not sd, 0.01 = sd of 10
   lambda_a ~ dgamma(0.01,0.01)
   lambda_beta ~ dgamma(0.01,0.01)
 
   #subject loop
   for (s in 1:nsubs) {
 
-    a[s] ~ dnorm(mu_a[s], lambda_a[s])T(0,1)
-    beta[s] ~ dnorm(mu_beta[s], lambda_beta[s])T(0,)
+    a[s] ~ dnorm(mu_a, lambda_a)T(0,1)
+    beta[s] ~ dnorm(mu_beta, lambda_beta)T(0,)
 
     #prior for initial values of Q
     for (k in 1:noptions) {
-      Q[s,1,k] ~ dnorm(0.5,0.01)
+      Q[s,1,k] <- 0.5
     }
     
     #choice probabilities on trial 1 (shown options only)
@@ -32,7 +32,6 @@ model {
 
     x[s,1] ~ dcat(p[s,1,])
 
-    #ensuring that i don't process NAs for subjects with fewer trials
     for (t in 2:ntrials[s]) {
 
       for (k in 1:noptions) {
