@@ -1,6 +1,11 @@
 install.packages("pacman")
-pacman::p_load(hesim, extraDistr, R2jags, parallel, readr, dplyr, truncnorm)
+pacman::p_load(hesim, extraDistr, parallel, readr, dplyr, truncnorm, remotes)
 set.seed(1995)
+
+#had issues with R2jags, came up with this fix:
+remotes::install_version("rjags", version = "4-16")
+remotes::install_version("R2jags", version = "0.8-5", upgrade = "never")
+library(R2jags)
 
 #------setting up initial steps------
 #reading in the data
@@ -14,9 +19,10 @@ MPD <- function(x) {
 #choosing trials, setting 4 options and choosing amount of subs to simulate
 ntrials <- 200
 noptions <- 4
-nsubs <- 30
+nsubs_asd <- 15
+nsubs_nt <- 15
 
-#------creating array of probability walks and outcomes for simulation use------
+#------creating array of probability walks and shown options for simulation use------
 #vector of subject ids:
 real_subs <- sort(unique(RL_raw$subject))
 
@@ -38,11 +44,6 @@ get_structure <- function(ids) {
   list(probs = probs, shown = shown)
 }
 
-#here we randomly choose 'nsubs' real ids to borrow probs and shown options from
-#reuses data only if we simulate more subs than there are real ones
-ids <- sample(real_subs, nsubs, replace = (nsubs > length(real_subs)))
-struct <- get_structure(ids)
-
 #------testing simulation function without using jags------
 #here plotting a learning curve to check accuracies
 #full transparency, this check comes fully from claus kål
@@ -60,4 +61,56 @@ learn_curve <- function(mu_a, mu_beta, reps = 20) {
   tapply(colMeans(better), pos, mean)
 }
 
-learn_curve(0.3, 8)#checking learning for one guy with a 0.3 learning rate and 8 inverse temp
+#learn_curve(0.3, 8)#checking learning for one guy with a 0.3 learning rate and 8 inverse temp
+
+#------fitting jags for recovery------
+#here we randomly choose 'nsubs' real ids to borrow probs and shown options from
+#reuses data only if we simulate more subs than there are real ones
+struct_nt  <- get_structure(sample(real_subs, nsubs_nt,  replace = (nsubs_nt  > length(real_subs))))
+struct_asd <- get_structure(sample(real_subs, nsubs_asd, replace = (nsubs_asd > length(real_subs))))
+
+# true group-level parameters (alpha = ASD - NT)
+mu_a       <- 0.3
+alpha_a    <- 0        # no true difference in learning rate
+mu_beta    <- 8
+alpha_beta <- 2        # true ASD - NT difference in beta
+
+# true spreads (SDs, not precisions)
+sigma_a_nt     <- 0.15
+sigma_a_asd    <- 0.15
+sigma_beta_nt  <- 2
+sigma_beta_asd <- 2
+
+#simulating for two groups 
+sim_nt  <- RW_autism(struct_nt$probs,  nsubs_nt,  ntrials, noptions, struct_nt$shown,
+                     mu_a = mu_a - alpha_a/2,       sigma_a = sigma_a_nt,
+                     mu_beta = mu_beta - alpha_beta/2, sigma_beta = sigma_beta_nt)
+
+sim_asd <- RW_autism(struct_asd$probs, nsubs_asd, ntrials, noptions, struct_asd$shown,
+                     mu_a = mu_a + alpha_a/2,       sigma_a = sigma_a_asd,
+                     mu_beta = mu_beta + alpha_beta/2, sigma_beta = sigma_beta_asd)
+
+#function for extracting simulated task structure for jags
+#so model sees the same shown options
+fit_both <- function(sim_nt, sim_asd, struct_nt, struct_asd, nsubs_nt, nsubs_asd, ntrials, noptions) {
+  
+  data <- list(x_nt = sim_nt$x,   r_nt = sim_nt$r,   shown_nt = struct_nt$shown,
+               x_asd = sim_asd$x, r_asd = sim_asd$r, shown_asd = struct_asd$shown,
+               nsubs_nt = nsubs_nt, nsubs_asd = nsubs_asd,
+               ntrials_nt = rep(ntrials, nsubs_nt),
+               ntrials_asd = rep(ntrials, nsubs_asd),
+               noptions = noptions)
+  
+  jags.parallel(data, inits = NULL,
+                parameters.to.save = c("mu_a", "alpha_a", "mu_beta", "alpha_beta",
+                                       "lambda_a_nt", "lambda_a_asd",
+                                       "lambda_beta_nt", "lambda_beta_asd"),
+                model.file = "group_jags.txt",
+                n.chains = 3, n.iter = 5000, n.burnin = 1000,
+                n.thin = 1, n.cluster = 3)
+}
+
+t0 <- Sys.time()
+fit <- fit_both(sim_nt, sim_asd, struct_nt, struct_asd,
+                nsubs_nt, nsubs_asd, ntrials, noptions)
+Sys.time() - t0

@@ -1,0 +1,101 @@
+model {
+
+  # ----prior on grand mean and group differences (alpha)----
+  mu_a ~ dnorm(0,1)T(0,1)
+  alpha_a ~ dnorm(0,1)
+
+  mu_beta ~ dnorm(0,0.01)T(0,)
+  alpha_beta ~ dnorm(0,0.1)
+
+  # ----one precision per parameter per group----
+  lambda_a_nt ~ dgamma(0.01,0.01)
+  lambda_a_asd ~ dgamma(0.01,0.01)
+  lambda_beta_nt ~ dgamma(0.01,0.01)
+  lambda_beta_asd ~ dgamma(0.01,0.01)
+
+  #-------------------- NT group --------------------
+  for (s in 1:nsubs_nt) {
+
+    a_nt[s] ~ dnorm((mu_a - (alpha_a/2)), lambda_a_nt)T(0,1)
+    beta_nt[s] ~ dnorm((mu_beta - (alpha_beta/2)), lambda_beta_nt)T(0,)
+
+    for (k in 1:noptions) {
+      Q_nt[s,1,k] <- 0.5
+      exp_p_nt[s,1,k] <- ifelse(
+        k == shown_nt[s,1,1] || k == shown_nt[s,1,2],
+        exp(beta_nt[s] * Q_nt[s,1,k]),
+        0
+      )
+    }
+    for (k in 1:noptions) {
+      p_nt[s,1,k] <- exp_p_nt[s,1,k] / sum(exp_p_nt[s,1,])
+    }
+    x_nt[s,1] ~ dcat(p_nt[s,1,])
+
+    for (t in 2:ntrials_nt[s]) {
+      for (k in 1:noptions) {
+
+        Qupdate_nt[s,t,k] <- Q_nt[s,t-1,k] + (a_nt[s] * (r_nt[s,t-1] - Q_nt[s,t-1,k]))
+
+        Q_nt[s,t,k] <- ifelse(
+          t == 51 || t == 101 || t == 151,
+          0.5,
+          ifelse(k == x_nt[s,t-1], Qupdate_nt[s,t,k], Q_nt[s,t-1,k])
+        )
+
+        exp_p_nt[s,t,k] <- ifelse(
+          k == shown_nt[s,t,1] || k == shown_nt[s,t,2],
+          exp(beta_nt[s] * Q_nt[s,t,k]),
+          0
+        )
+      }
+      for (k in 1:noptions) {
+        p_nt[s,t,k] <- exp_p_nt[s,t,k] / sum(exp_p_nt[s,t,])
+      }
+      x_nt[s,t] ~ dcat(p_nt[s,t,])
+    }
+  }
+
+  #-------------------- ASD group --------------------
+  for (s in 1:nsubs_asd) {
+
+    a_asd[s] ~ dnorm((mu_a + (alpha_a/2)), lambda_a_asd)T(0,1)
+    beta_asd[s] ~ dnorm((mu_beta + (alpha_beta/2)), lambda_beta_asd)T(0,)
+
+    for (k in 1:noptions) {
+      Q_asd[s,1,k] <- 0.5
+      exp_p_asd[s,1,k] <- ifelse(
+        k == shown_asd[s,1,1] || k == shown_asd[s,1,2],
+        exp(beta_asd[s] * Q_asd[s,1,k]),
+        0
+      )
+    }
+    for (k in 1:noptions) {
+      p_asd[s,1,k] <- exp_p_asd[s,1,k] / sum(exp_p_asd[s,1,])
+    }
+    x_asd[s,1] ~ dcat(p_asd[s,1,])
+
+    for (t in 2:ntrials_asd[s]) {
+      for (k in 1:noptions) {
+
+        Qupdate_asd[s,t,k] <- Q_asd[s,t-1,k] + (a_asd[s] * (r_asd[s,t-1] - Q_asd[s,t-1,k]))
+
+        Q_asd[s,t,k] <- ifelse(
+          t == 51 || t == 101 || t == 151,
+          0.5,
+          ifelse(k == x_asd[s,t-1], Qupdate_asd[s,t,k], Q_asd[s,t-1,k])
+        )
+
+        exp_p_asd[s,t,k] <- ifelse(
+          k == shown_asd[s,t,1] || k == shown_asd[s,t,2],
+          exp(beta_asd[s] * Q_asd[s,t,k]),
+          0
+        )
+      }
+      for (k in 1:noptions) {
+        p_asd[s,t,k] <- exp_p_asd[s,t,k] / sum(exp_p_asd[s,t,])
+      }
+      x_asd[s,t] ~ dcat(p_asd[s,t,])
+    }
+  }
+}
