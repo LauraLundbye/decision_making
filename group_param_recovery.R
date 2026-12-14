@@ -74,7 +74,11 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
     true_mu_a = NA, true_mu_beta = NA,
     true_alpha_a = NA, true_alpha_beta = NA,
     inf_alpha_a = NA, inf_alpha_beta = NA,
-    mean_alpha_beta = NA,
+    inf_mean_a = NA, inf_mean_beta = NA,
+    true_sigma_a_nt = NA, true_sigma_beta_nt = NA,
+    true_sigma_a_asd = NA, true_sigma_beta_asd = NA,
+    inf_sigma_a_nt = NA, inf_sigma_beta_nt = NA,
+    inf_sigma_a_asd = NA, inf_sigma_beta_asd = NA,
     lo_alpha_a = NA, hi_alpha_a = NA,
     lo_alpha_beta = NA, hi_alpha_beta = NA,
     #adding the worst rhat among parameters and showing failed iterations:
@@ -90,24 +94,35 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
     
     #sampling true group-level parameters for this iteration
     #and adding to results
-    mu_a    <- runif(1, 0.2, 0.4)
-    mu_beta <- runif(1, 6, 10)
+    mu_a    <- runif(1, 0, 1)
+    mu_beta <- dtruncnorm(1, 0, , 8, 4)
+    true_alpha_a <- dunif(1, -1, 1)
+    true_alpha_beta <- dnorm(1, 0, 6)
+    sigma_a_asd = runif(1, 0, 0.3)
+    sigma_a_nt = runif(1, 0, 0.3)
+    sigma_beta_asd = rnorm(1, 1, .1 )
+    sigma_beta_nt = rnorm(1, 1, .1 )
+    
     res$true_mu_a[i]    <- mu_a
     res$true_mu_beta[i] <- mu_beta
-    alpha_a <- dunif(-1,1)
-    sigma_a = runif(1, 0, 0.3)
-    sigma_beta = rnorm(1, 1, .1 )
+    res$true_alpha_a <- alpha_a
+    res$true_alpha_beta <- alpha_beta
+    res$true_sigma_a_asd <- sigma_a_asd
+    res$true_sigma_a_nt <- sigma_a_nt
+    res$true_sigma_beta_asd <- sigma_beta_asd
+    res$true_sigma_beta_nt <- sigma_beta_nt
+    
     
     #simulating new task structures and data for each group
     struct_nt  <- get_structure(sample(real_subs, nsubs_nt,  replace = (nsubs_nt  > length(real_subs))))
     struct_asd <- get_structure(sample(real_subs, nsubs_asd, replace = (nsubs_asd > length(real_subs))))
     
     sim_nt  <- RW_autism(struct_nt$probs,  nsubs_nt,  ntrials, noptions, struct_nt$shown,
-                         mu_a = mu_a - alpha_a_true/2, sigma_a = sigma_a,
-                         mu_beta = mu_beta - alpha_beta_true/2, sigma_beta = 2)
+                         mu_a = mu_a - true_alpha_a/2, sigma_a_nt = sigma_a_nt,
+                         mu_beta = mu_beta - true_alpha_beta/2, sigma_beta_nt = sigma_beta_nt)
     sim_asd <- RW_autism(struct_asd$probs, nsubs_asd, ntrials, noptions, struct_asd$shown,
-                         mu_a = mu_a + alpha_a_true/2, sigma_a = sigma_a,
-                         mu_beta = mu_beta + alpha_beta_true/2, sigma_beta = 2)
+                         mu_a = mu_a + true_alpha_a/2, sigma_a_asd = sigma_a_asd,
+                         mu_beta = mu_beta + true_alpha_beta/2, sigma_beta_asd = sigma_beta_asd)
     
     #claus gave me this
     #using tryCatch so one JAGS crash doesn't kill the whole loop
@@ -129,8 +144,13 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
       ci_a <- quantile(X$alpha_a,    c(0.025, 0.975))
       
       res$inf_alpha_beta[i]  <- MPD(X$alpha_beta)
-      res$mean_alpha_beta[i] <- mean(X$alpha_beta)
       res$inf_alpha_a[i]     <- MPD(X$alpha_a)
+      res$inf_mean_a[i]      <- MPD(X$mu_alpha)
+      res$inf_mean_beta[i]   <- MPD(X$mu_beta)
+      res$inf_sigma_a_nt[i]  <- MPD(X$sigma_a_nt)
+      res$inf_sigma_beta_nt[i]  <- MPD(X$sigma_beta_nt)
+      res$inf_sigma_a_asd[i]  <- MPD(X$sigma_a_asd)
+      res$inf_sigma_beta_asd[i]  <- MPD(X$sigma_beta_asd)
       res$lo_alpha_beta[i]   <- ci_b[1]; res$hi_alpha_beta[i] <- ci_b[2]
       res$lo_alpha_a[i]      <- ci_a[1]; res$hi_alpha_a[i]    <- ci_a[2]
       res$max_rhat[i] <- max(S[c("mu_a","alpha_a","mu_beta","alpha_beta"), "Rhat"])
@@ -182,6 +202,6 @@ effect_scenario <- recover_alpha(alpha_beta_true = 2, niterations = 20,
 summarise_recovery(readRDS("null_scenario.rds"))
 summarise_recovery(readRDS("effect_scenario.rds"))
 
-real_sim <- recover_alpha(alpha_beta_true = 2, niterations = 20,
+real_sim <- recover_alpha(niterations = 20,
                           nsubs_nt = 79, nsubs_asd = 74,
                           outfile = "effect_scenario.rds")
