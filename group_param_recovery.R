@@ -1,7 +1,6 @@
 #------initial setup of packages and data------
 install.packages("pacman")
-pacman::p_load(hesim, extraDistr, parallel, readr, dplyr, truncnorm, remotes)
-set.seed(1995)
+pacman::p_load(extraDistr, parallel, readr, dplyr, truncnorm)
 
 #had issues with R2jags, came up with this fix:
 remotes::install_version("rjags", version = "4-16")
@@ -10,6 +9,10 @@ library(R2jags)
 
 #reading in the data
 RL_raw <- read_csv("data/raw/RL_raw.csv")
+
+source("hier_RW_aut.R")
+ntrials  <- 200
+noptions <- 4
 
 #------necessary functions--------
 
@@ -61,8 +64,7 @@ get_structure <- function(ids) {
 }
 
 #function for simulating and fitting jags
-recover_alpha <- function(alpha_beta_true, alpha_a_true = 0,
-                          niterations, nsubs_nt, nsubs_asd,
+recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
                           outfile = "recovery_results.rds") {
   
   #empty results table with one row per recovery sample/iteration
@@ -70,7 +72,7 @@ recover_alpha <- function(alpha_beta_true, alpha_a_true = 0,
   res <- data.frame(
     iter = 1:niterations,
     true_mu_a = NA, true_mu_beta = NA,
-    true_alpha_a = alpha_a_true, true_alpha_beta = alpha_beta_true,
+    true_alpha_a = NA, true_alpha_beta = NA,
     inf_alpha_a = NA, inf_alpha_beta = NA,
     mean_alpha_beta = NA,
     lo_alpha_a = NA, hi_alpha_a = NA,
@@ -92,16 +94,19 @@ recover_alpha <- function(alpha_beta_true, alpha_a_true = 0,
     mu_beta <- runif(1, 6, 10)
     res$true_mu_a[i]    <- mu_a
     res$true_mu_beta[i] <- mu_beta
+    alpha_a <- dunif(-1,1)
+    sigma_a = runif(1, 0, 0.3)
+    sigma_beta = rnorm(1, 1, .1 )
     
     #simulating new task structures and data for each group
     struct_nt  <- get_structure(sample(real_subs, nsubs_nt,  replace = (nsubs_nt  > length(real_subs))))
     struct_asd <- get_structure(sample(real_subs, nsubs_asd, replace = (nsubs_asd > length(real_subs))))
     
     sim_nt  <- RW_autism(struct_nt$probs,  nsubs_nt,  ntrials, noptions, struct_nt$shown,
-                         mu_a = mu_a - alpha_a_true/2, sigma_a = 0.15,
+                         mu_a = mu_a - alpha_a_true/2, sigma_a = sigma_a,
                          mu_beta = mu_beta - alpha_beta_true/2, sigma_beta = 2)
     sim_asd <- RW_autism(struct_asd$probs, nsubs_asd, ntrials, noptions, struct_asd$shown,
-                         mu_a = mu_a + alpha_a_true/2, sigma_a = 0.15,
+                         mu_a = mu_a + alpha_a_true/2, sigma_a = sigma_a,
                          mu_beta = mu_beta + alpha_beta_true/2, sigma_beta = 2)
     
     #claus gave me this
@@ -143,6 +148,18 @@ recover_alpha <- function(alpha_beta_true, alpha_a_true = 0,
   res
 }
 
+#function for summarising output table
+summarise_recovery <- function(res) {
+  ok <- !res$failed
+  with(res[ok, ], c(
+    n_ok           = sum(ok),
+    bias           = mean(mean_alpha_beta - true_alpha_beta),
+    coverage       = mean(lo_alpha_beta <= true_alpha_beta & true_alpha_beta <= hi_alpha_beta),
+    excludes_zero  = mean(lo_alpha_beta > 0 | hi_alpha_beta < 0),
+    share_rhat_bad = mean(max_rhat > 1.05)
+  ))
+}
+
 #------trying different sims and fits out-------
 #starting out with just two iterations to check functionality
 res_test <- recover_alpha(alpha_beta_true = 2, niterations = 2,
@@ -152,11 +169,19 @@ res_test <- recover_alpha(alpha_beta_true = 2, niterations = 2,
 show(res_test)
 
 #testing a null scenario in alpha_beta, 20 its
+set.seed(0)
 null_scenario <- recover_alpha(alpha_beta_true = 0, niterations = 20,
-                          nsubs_nt = 50, nsubs_asd = 50,
-                          outfile = "null_scenario.rds")
+                               nsubs_nt = 50, nsubs_asd = 50,
+                               outfile = "null_scenario.rds")
 
 #testing an effect scenario in alpha_beta, 20 its
 effect_scenario <- recover_alpha(alpha_beta_true = 2, niterations = 20,
-                               nsubs_nt = 50, nsubs_asd = 50,
-                               outfile = "effect_scenario.rds")
+                                 nsubs_nt = 50, nsubs_asd = 50,
+                                 outfile = "effect_scenario.rds")
+
+summarise_recovery(readRDS("null_scenario.rds"))
+summarise_recovery(readRDS("effect_scenario.rds"))
+
+real_sim <- recover_alpha(alpha_beta_true = 2, niterations = 20,
+                          nsubs_nt = 79, nsubs_asd = 74,
+                          outfile = "effect_scenario.rds")

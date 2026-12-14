@@ -1,17 +1,17 @@
 model {
 
   # ----prior on grand mean and group differences (alpha)----
-  mu_a ~ dnorm(0,1)T(0,1)
-  alpha_a ~ dnorm(0,4)#tightening to constrain learning rate difference
+  mu_a ~ dunif(0,1)#uniform prior between 0 and 1
+  alpha_a ~ dunif(-1,1)#stretches from -1 to 1, max possbile difference
 
-  mu_beta ~ dnorm(0,0.01)T(0,)#wider beta, checks showed potentially 8
-  alpha_beta ~ dnorm(0,0.1)
+  mu_beta ~ dnorm(1,0.01)T(0,)#wider beta, maybe too wide? stretches to 25
+  alpha_beta ~ dnorm(0,0.05)#goes to 16 aprox both directions
 
   # ----one precision per parameter per group----
-  lambda_a_nt ~ dgamma(.1,.1)#regularising like andreas does
-  lambda_a_asd ~ dgamma(.1,.1)
-  lambda_beta_nt ~ dgamma(.1,.1)
-  lambda_beta_asd ~ dgamma(.1,.1)
+  lambda_a_nt ~ dgamma(.1,.1)#using andreas' values
+  lambda_a_asd ~ dgamma(.1,.1)#max 1, favors lower values
+  lambda_beta_nt ~ dnorm(1,.1)T(0,)#spread of 8
+  lambda_beta_asd ~ dnorm(1,.1)T(0,)
 
   #-------------------- NT group --------------------
   for (s in 1:nsubs_nt) {
