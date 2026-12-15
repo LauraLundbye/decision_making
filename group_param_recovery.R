@@ -13,6 +13,7 @@ RL_raw <- read_csv("data/raw/RL_raw.csv")
 source("hier_RW_aut.R")
 ntrials  <- 200
 noptions <- 4
+set.seed(2000)
 
 #------necessary functions--------
 
@@ -68,17 +69,23 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
                           outfile = "recovery_results.rds") {
   
   #empty results table with one row per recovery sample/iteration
-  #the only known values before iterating are the group differences in a and b
   res <- data.frame(
     iter = 1:niterations,
     true_mu_a = NA, true_mu_beta = NA,
     true_alpha_a = NA, true_alpha_beta = NA,
     inf_alpha_a = NA, inf_alpha_beta = NA,
     inf_mean_a = NA, inf_mean_beta = NA,
+    
+    true_lambda_a_nt = NA, true_lambda_beta_nt = NA,
+    true_lambda_a_asd = NA, true_lambda_beta_asd = NA,
+    inf_lambda_a_nt = NA, inf_lambda_beta_nt = NA,
+    inf_lambda_a_asd = NA, inf_lambda_beta_asd = NA,
+    
     true_sigma_a_nt = NA, true_sigma_beta_nt = NA,
     true_sigma_a_asd = NA, true_sigma_beta_asd = NA,
     inf_sigma_a_nt = NA, inf_sigma_beta_nt = NA,
     inf_sigma_a_asd = NA, inf_sigma_beta_asd = NA,
+    
     lo_alpha_a = NA, hi_alpha_a = NA,
     lo_alpha_beta = NA, hi_alpha_beta = NA,
     #adding the worst rhat among parameters and showing failed iterations:
@@ -94,23 +101,44 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
     
     #sampling true group-level parameters for this iteration
     #and adding to results
-    mu_a    <- runif(1, 0, 1)
-    mu_beta <- dtruncnorm(1, 0, , 8, 4)
-    true_alpha_a <- dunif(1, -1, 1)
-    true_alpha_beta <- dnorm(1, 0, 6)
-    sigma_a_asd = runif(1, 0, 0.3)
-    sigma_a_nt = runif(1, 0, 0.3)
-    sigma_beta_asd = rnorm(1, 1, .1 )
-    sigma_beta_nt = rnorm(1, 1, .1 )
     
-    res$true_mu_a[i]    <- mu_a
+    #constraining mu_a and alpha_a - makes for a group mean spanning from 0.1 to 0.75
+    #this way group mean cant take on impossible values
+    mu_a <- runif(1, 0.25, 0.6)
+    true_alpha_a <- runif(1, -0.3, 0.3)
+    #doing something similar for mu_beta and alpha_beta
+    #group mean can span from 3 to 14
+    mu_beta <- runif(1, 5, 12)
+    true_alpha_beta <- runif(1, -4, 4) #jags prior has an sd of about 3.2
+                            #this dist has an sd of about 2.3, sits within prior dist 
+    
+    #sampling sigmas (sd) directly, scaled to each parameter
+    sigma_a_nt     <- runif(1, 0.05, 0.3)
+    sigma_a_asd    <- runif(1, 0.05, 0.3)
+    sigma_beta_nt  <- runif(1, 0.5, 3)
+    sigma_beta_asd <- runif(1, 0.5, 3)
+    
+    #converting sigmas into lambdas (precision)
+    lambda_a_nt     <- 1 / sigma_a_nt^2
+    lambda_a_asd    <- 1 / sigma_a_asd^2
+    lambda_beta_nt  <- 1 / sigma_beta_nt^2
+    lambda_beta_asd <- 1 / sigma_beta_asd^2
+    
+    #saving the sim values as true values in our res table
+    res$true_mu_a[i] <- mu_a
     res$true_mu_beta[i] <- mu_beta
-    res$true_alpha_a <- alpha_a
-    res$true_alpha_beta <- alpha_beta
-    res$true_sigma_a_asd <- sigma_a_asd
-    res$true_sigma_a_nt <- sigma_a_nt
-    res$true_sigma_beta_asd <- sigma_beta_asd
-    res$true_sigma_beta_nt <- sigma_beta_nt
+    res$true_alpha_a[i] <- true_alpha_a
+    res$true_alpha_beta[i] <- true_alpha_beta
+    
+    res$true_lambda_a_asd[i] <- lambda_a_asd
+    res$true_lambda_a_nt[i] <- lambda_a_nt
+    res$true_lambda_beta_asd[i] <- lambda_beta_asd
+    res$true_lambda_beta_nt[i] <- lambda_beta_nt
+    
+    res$true_sigma_a_asd[i] <- sigma_a_asd
+    res$true_sigma_a_nt[i] <- sigma_a_nt
+    res$true_sigma_beta_asd[i] <- sigma_beta_asd
+    res$true_sigma_beta_nt[i] <- sigma_beta_nt
     
     
     #simulating new task structures and data for each group
@@ -118,11 +146,11 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
     struct_asd <- get_structure(sample(real_subs, nsubs_asd, replace = (nsubs_asd > length(real_subs))))
     
     sim_nt  <- RW_autism(struct_nt$probs,  nsubs_nt,  ntrials, noptions, struct_nt$shown,
-                         mu_a = mu_a - true_alpha_a/2, sigma_a_nt = sigma_a_nt,
-                         mu_beta = mu_beta - true_alpha_beta/2, sigma_beta_nt = sigma_beta_nt)
+                         mu_a = mu_a - true_alpha_a/2, sigma_a = sigma_a_nt,
+                         mu_beta = mu_beta - true_alpha_beta/2, sigma_beta = sigma_beta_nt)
     sim_asd <- RW_autism(struct_asd$probs, nsubs_asd, ntrials, noptions, struct_asd$shown,
-                         mu_a = mu_a + true_alpha_a/2, sigma_a_asd = sigma_a_asd,
-                         mu_beta = mu_beta + true_alpha_beta/2, sigma_beta_asd = sigma_beta_asd)
+                         mu_a = mu_a + true_alpha_a/2, sigma_a = sigma_a_asd,
+                         mu_beta = mu_beta + true_alpha_beta/2, sigma_beta = sigma_beta_asd)
     
     #claus gave me this
     #using tryCatch so one JAGS crash doesn't kill the whole loop
@@ -145,12 +173,21 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
       
       res$inf_alpha_beta[i]  <- MPD(X$alpha_beta)
       res$inf_alpha_a[i]     <- MPD(X$alpha_a)
-      res$inf_mean_a[i]      <- MPD(X$mu_alpha)
+      res$inf_mean_a[i]      <- MPD(X$mu_a)
       res$inf_mean_beta[i]   <- MPD(X$mu_beta)
-      res$inf_sigma_a_nt[i]  <- MPD(X$sigma_a_nt)
-      res$inf_sigma_beta_nt[i]  <- MPD(X$sigma_beta_nt)
-      res$inf_sigma_a_asd[i]  <- MPD(X$sigma_a_asd)
-      res$inf_sigma_beta_asd[i]  <- MPD(X$sigma_beta_asd)
+      
+      res$inf_lambda_a_nt[i] <- MPD(X$lambda_a_nt)
+      res$inf_lambda_beta_nt[i] <- MPD(X$lambda_beta_nt)
+      res$inf_lambda_a_asd[i] <- MPD(X$lambda_a_asd)
+      res$inf_lambda_beta_asd[i] <- MPD(X$lambda_beta_asd)
+      
+      #sigmas need to be computed from lambdas again
+      #this is bc our jags model doesnt include sigma
+      res$inf_sigma_a_nt[i]     <- MPD(1/sqrt(X$lambda_a_nt))
+      res$inf_sigma_beta_nt[i]  <- MPD(1/sqrt(X$lambda_beta_nt))
+      res$inf_sigma_a_asd[i]    <- MPD(1/sqrt(X$lambda_a_asd))
+      res$inf_sigma_beta_asd[i] <- MPD(1/sqrt(X$lambda_beta_asd))
+      
       res$lo_alpha_beta[i]   <- ci_b[1]; res$hi_alpha_beta[i] <- ci_b[2]
       res$lo_alpha_a[i]      <- ci_a[1]; res$hi_alpha_a[i]    <- ci_a[2]
       res$max_rhat[i] <- max(S[c("mu_a","alpha_a","mu_beta","alpha_beta"), "Rhat"])
@@ -168,40 +205,27 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
   res
 }
 
-#function for summarising output table
+#creating a function for summarising the res table
 summarise_recovery <- function(res) {
-  ok <- !res$failed
-  with(res[ok, ], c(
-    n_ok           = sum(ok),
-    bias           = mean(mean_alpha_beta - true_alpha_beta),
-    coverage       = mean(lo_alpha_beta <= true_alpha_beta & true_alpha_beta <= hi_alpha_beta),
-    excludes_zero  = mean(lo_alpha_beta > 0 | hi_alpha_beta < 0),
-    share_rhat_bad = mean(max_rhat > 1.05)
-  ))
+  r <- res[!res$failed, ]
+  c(
+    n_ok            = nrow(r),
+    bias_alpha_beta = mean(r$inf_alpha_beta - r$true_alpha_beta),
+    cor_alpha_beta  = cor(r$true_alpha_beta, r$inf_alpha_beta),
+    cover_alpha_beta = mean(r$lo_alpha_beta <= r$true_alpha_beta & r$true_alpha_beta <= r$hi_alpha_beta),
+    cor_alpha_a     = cor(r$true_alpha_a, r$inf_alpha_a),
+    cover_alpha_a   = mean(r$lo_alpha_a <= r$true_alpha_a & r$true_alpha_a <= r$hi_alpha_a),
+    share_rhat_bad  = mean(r$max_rhat > 1.05)
+  )
 }
-
 #------trying different sims and fits out-------
 #starting out with just two iterations to check functionality
-res_test <- recover_alpha(alpha_beta_true = 2, niterations = 2,
-                          nsubs_nt = 15, nsubs_asd = 15,
+res_test <- recover_alpha(niterations = 2,
+                          nsubs_nt = 79, nsubs_asd = 75,
                           outfile = "res_test.rds")
 
-show(res_test)
+summarise_recovery(readRDS("res_test.rds"))
 
-#testing a null scenario in alpha_beta, 20 its
-set.seed(0)
-null_scenario <- recover_alpha(alpha_beta_true = 0, niterations = 20,
-                               nsubs_nt = 50, nsubs_asd = 50,
-                               outfile = "null_scenario.rds")
-
-#testing an effect scenario in alpha_beta, 20 its
-effect_scenario <- recover_alpha(alpha_beta_true = 2, niterations = 20,
-                                 nsubs_nt = 50, nsubs_asd = 50,
-                                 outfile = "effect_scenario.rds")
-
-summarise_recovery(readRDS("null_scenario.rds"))
-summarise_recovery(readRDS("effect_scenario.rds"))
-
-real_sim <- recover_alpha(niterations = 20,
-                          nsubs_nt = 79, nsubs_asd = 74,
-                          outfile = "effect_scenario.rds")
+#real_sim <- recover_alpha(niterations = 20,
+                          #nsubs_nt = 79, nsubs_asd = 75,
+                          #outfile = "results.rds")
