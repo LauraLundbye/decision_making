@@ -1,6 +1,6 @@
 #------initial setup of packages and data------
 install.packages("pacman")
-pacman::p_load(extraDistr, parallel, readr, dplyr, truncnorm)
+pacman::p_load(extraDistr, parallel, readr, dplyr, truncnorm, ggplot2)
 
 #had issues with R2jags, came up with this fix:
 remotes::install_version("rjags", version = "4-16")
@@ -89,7 +89,13 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
     lo_alpha_a = NA, hi_alpha_a = NA,
     lo_alpha_beta = NA, hi_alpha_beta = NA,
     #adding the worst rhat among parameters and showing failed iterations:
-    max_rhat = NA, failed = FALSE
+    max_rhat = NA, failed = FALSE,
+    #as well as all the rhats
+    rhat_mu_a = NA, rhat_alpha_a = NA,
+    rhat_mu_beta = NA, rhat_alpha_beta = NA,
+    rhat_lambda_a_nt = NA, rhat_lambda_a_asd = NA,
+    rhat_lambda_beta_nt = NA, rhat_lambda_beta_asd = NA,
+    max_rhat_lambda = NA
   )
   
   #adding a progress bar
@@ -191,6 +197,17 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
       res$lo_alpha_beta[i]   <- ci_b[1]; res$hi_alpha_beta[i] <- ci_b[2]
       res$lo_alpha_a[i]      <- ci_a[1]; res$hi_alpha_a[i]    <- ci_a[2]
       res$max_rhat[i] <- max(S[c("mu_a","alpha_a","mu_beta","alpha_beta"), "Rhat"])
+      
+      #adding rhats to our table
+      res$rhat_alpha_beta[i] <- S["alpha_beta", "Rhat"]
+      res$rhat_alpha_a[i]    <- S["alpha_a", "Rhat"]
+      res$rhat_mu_a[i]       <- S["mu_a", "Rhat"]
+      res$rhat_mu_beta[i]    <- S["mu_beta", "Rhat"]
+      
+      res$rhat_lambda_a_nt[i]     <- S["lambda_a_nt", "Rhat"]
+      res$rhat_lambda_beta_nt[i]  <- S["lambda_beta_nt", "Rhat"]
+      res$rhat_lambda_a_asd[i]    <- S["lambda_a_asd", "Rhat"]
+      res$rhat_lambda_beta_asd[i] <- S["lambda_beta_asd", "Rhat"]
     }
     
     #saving after every iteration and reporting progress
@@ -220,12 +237,15 @@ summarise_recovery <- function(res) {
 }
 #------trying different sims and fits out-------
 #starting out with just two iterations to check functionality
-res_test <- recover_alpha(niterations = 2,
-                          nsubs_nt = 79, nsubs_asd = 75,
-                          outfile = "res_test.rds")
-
-summarise_recovery(readRDS("res_test.rds"))
-
-#real_sim <- recover_alpha(niterations = 20,
+#res_test <- recover_alpha(niterations = 2,
                           #nsubs_nt = 79, nsubs_asd = 75,
-                          #outfile = "results.rds")
+                          #outfile = "res_test.rds")
+
+summarise_recovery(readRDS("real_sim.rds"))
+
+real_sim <- recover_alpha(niterations = 20,
+                          nsubs_nt = 79, nsubs_asd = 75,
+                          outfile = "results.rds")
+
+ggplot(real_sim, aes(x=inf_mean_a, y=true_mu_a)) +
+         geom_point()
