@@ -222,3 +222,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 .Rproj.user
+
+#ignoring rproj files
+.Rproj
+
+#ignore my (roses) data folder
+/RWCK/data
