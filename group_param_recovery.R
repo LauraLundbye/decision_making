@@ -1,6 +1,6 @@
 #------initial setup of packages and data------
-install.packages("pacman")
-pacman::p_load(extraDistr, parallel, readr, dplyr, truncnorm, ggplot2)
+install.packages('pacman')
+pacman::p_load(extraDistr, parallel, readr, dplyr, truncnorm, ggplot2, coda)
 
 #had issues with R2jags, came up with this fix:
 remotes::install_version("rjags", version = "4-16")
@@ -13,7 +13,7 @@ RL_raw <- read_csv("data/raw/RL_raw.csv")
 source("hier_RW_aut.R")
 ntrials  <- 200
 noptions <- 4
-set.seed(2000)
+set.seed(2001)
 
 #------necessary functions--------
 
@@ -108,15 +108,14 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
     #sampling true group-level parameters for this iteration
     #and adding to results
     
-    #constraining mu_a and alpha_a - makes for a group mean spanning from 0.1 to 0.75
-    #this way group mean cant take on impossible values
-    mu_a <- runif(1, 0.25, 0.6)
-    true_alpha_a <- runif(1, -0.3, 0.3)
+    #sampling from the prior distributions
+    #group means will take on impossible values occasionally, truncation at subject level deals with that
+    #shouldnt happen too often with these dists
+    mu_a <- rbeta(1, 2, 3)
+    true_alpha_a <- rnorm(1, 0, 0.25)
     #doing something similar for mu_beta and alpha_beta
-    #group mean can span from 3 to 14
-    mu_beta <- runif(1, 5, 12)
-    true_alpha_beta <- runif(1, -4, 4) #jags prior has an sd of about 3.2
-                            #this dist has an sd of about 2.3, sits within prior dist 
+    mu_beta <- rtruncnorm(1, 0, , 4, 10)
+    true_alpha_beta <- rnorm(1, 0, 4.5) 
     
     #sampling sigmas (sd) directly, scaled to each parameter
     sigma_a_nt     <- runif(1, 0.05, 0.3)
@@ -173,6 +172,9 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
       #storing results in res table
       X <- fit$BUGSoutput$sims.list
       S <- fit$BUGSoutput$summary
+      
+      #saving the chains for the bad rhats for inspection
+      saveRDS(fit, paste0(tools::file_path_sans_ext(outfile), "_fit_iter", i, ".rds"))
       
       ci_b <- quantile(X$alpha_beta, c(0.025, 0.975))
       ci_a <- quantile(X$alpha_a,    c(0.025, 0.975))
@@ -236,16 +238,31 @@ summarise_recovery <- function(res) {
   )
 }
 #------trying different sims and fits out-------
-#starting out with just two iterations to check functionality
+#starting out with just one iterations to check functionality
 #res_test <- recover_alpha(niterations = 2,
                           #nsubs_nt = 79, nsubs_asd = 75,
                           #outfile = "res_test.rds")
 
-summarise_recovery(readRDS("real_sim.rds"))
 
-real_sim <- recover_alpha(niterations = 20,
+real_sim <- recover_alpha(niterations = 80,
                           nsubs_nt = 79, nsubs_asd = 75,
                           outfile = "results.rds")
 
-ggplot(real_sim, aes(x=inf_mean_a, y=true_mu_a)) +
-         geom_point()
+summarise_recovery(readRDS("results.rds"))
+
+
+#---------PLOTTING CHAINS AND RESULTS-----------------
+ggplot(results, aes(x = true_alpha_a, y = inf_alpha_a)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(aes(colour = rhat_alpha_a > 1.05)) +
+  
+  
+  fit <- readRDS("results_main_fit_iter3.rds")
+
+#trace plots for the main parameters
+fit <- readRDS("fits1.rds")
+
+mcmc_obj <- as.mcmc(fit)
+traceplot(mcmc_obj[, c("mu_a", "alpha_a", "mu_beta", "alpha_beta")])
+  labs(x = "True alpha_beta", y = "Inferred alpha_beta",
+       title = "Recovery of group difference in beta")
