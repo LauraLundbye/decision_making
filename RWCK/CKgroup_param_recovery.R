@@ -6,6 +6,8 @@ remotes::install_version("R2jags", version = "0.8-5", upgrade = "never")
 library(R2jags)
 set.seed(22)
 
+#may need to set wd manually to file location (setwd doesnt want to work for some reason)
+
 source("hier_RWCK_aut.R")
 #reading in the data
 RL_raw <- read_csv("data/raw/RL_raw.csv")
@@ -56,8 +58,8 @@ fit_both <- function(sim_nt, sim_asd, struct_nt, struct_asd, nsubs_nt, nsubs_asd
                                        "lambda_ac_nt", "lambda_ac_asd",
                                        "lambda_betac_nt", "lambda_betac_asd"),
                 model.file = "groupCK_jags.txt",
-                n.chains = 3, n.iter = 5000, n.burnin = 1000,
-                n.thin = 1, n.cluster = 3)
+                n.chains = 6, n.iter = 5000, n.burnin = 1000,
+                n.thin = 1, n.cluster = 6)
 }
 
 recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
@@ -133,27 +135,21 @@ recover_alpha <- function(niterations, nsubs_nt, nsubs_asd,
   #each iteration is one simulated experiment with its own fit
   for (i in 1:niterations) {
     
-    #sampling true group-level parameters for this iteration
-    #and adding to results
-    
-    #constraining mu_a and alpha_a - makes for a group mean spanning from 0.1 to 0.75
-    #this way group mean cant take on impossible values
-    mu_a <- runif(1, 0.25, 0.6)
-    true_alpha_a <- runif(1, -0.3, 0.3)
-    
-    #CK - same priors?
-    mu_ac <- runif(1, 0.25, 0.6)
-    true_alpha_ac <- runif(1, -0.3, 0.3)
-    
+    #sampling from the prior distributions
+    #group means will take on impossible values occasionally, truncation at subject level deals with that
+    #shouldnt happen too often with these dists
+    mu_a <- rbeta(1, 2, 3)
+    true_alpha_a <- rnorm(1, 0, 0.25)
     #doing something similar for mu_beta and alpha_beta
-    #group mean can span from 3 to 14
-    mu_beta <- runif(1, 5, 12)
-    true_alpha_beta <- runif(1, -4, 4) #jags prior has an sd of about 3.2
-    #this dist has an sd of about 2.3, sits within prior dist 
+    mu_beta <- rtruncnorm(1, 0, , 4, 10)
+    true_alpha_beta <- rnorm(1, 0, 4.5) 
     
-    #CK
-    mu_betac <- runif(1, 5, 12)
-    true_alpha_betac <- runif(1, -4, 4)
+    #CK - same priors
+    mu_ac <- rbeta(1, 2, 3)
+    true_alpha_ac <- rnorm(1, 0, 0.25)
+    
+    mu_betac <- rtruncnorm(1, 0, , 4, 10)
+    true_alpha_betac <- rnorm(1, 0, 4.5) 
     
     #sampling sigmas (sd) directly, scaled to each parameter
     sigma_a_nt     <- runif(1, 0.05, 0.3)
@@ -355,5 +351,7 @@ summarise_recovery <- function(res) {
 
 #--------------- recovery
 
-test <- recover_alpha(niterations = 2, nsubs_nt = 79, nsubs_asd = 75, outfile = "testCK.rds")
+#test <- recover_alpha(niterations = 20, nsubs_nt = 79, nsubs_asd = 75, outfile = "testCK.rds")
+
+
 
