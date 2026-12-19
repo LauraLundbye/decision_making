@@ -256,9 +256,6 @@ ggplot(results, aes(x = true_alpha_a, y = inf_alpha_a)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
   geom_point(aes(colour = rhat_alpha_a > 1.05)) +
   
-  
-  fit <- readRDS("results_main_fit_iter3.rds")
-
 #trace plots for the main parameters
 fit <- readRDS("fits1.rds")
 

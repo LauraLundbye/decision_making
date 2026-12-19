@@ -1,8 +1,9 @@
 model {
 
   # ----prior on grand mean and group differences (alpha)----
-  mu_a ~ dunif(0,1)#uniform prior between 0 and 1
-  alpha_a ~ dunif(-1,1)#stretches from -1 to 1, max possbile difference
+  #choosing non uniform priors on a to help convergence hopefully
+  mu_a ~ dbeta(2,3)#beta between 0 and 1 
+  alpha_a ~ dnorm(0,16)#normal with sd of 0.25, stretches from -0.8 to 0.8 ish
 
   mu_beta ~ dnorm(1,0.01)T(0,)#wider beta, maybe too wide? stretches to 25
   alpha_beta ~ dnorm(0,0.05)#goes to 16 aprox both directions
